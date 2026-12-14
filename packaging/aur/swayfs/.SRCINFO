@@ -1,6 +1,6 @@
 pkgbase = swayfs
 	pkgdesc = SwayFX fork focused on low RAM/CPU usage (no swaybar/swaybg, fcft instead of pango)
-	pkgver = 0.6.swayfs.5
+	pkgver = 0.6.swayfs.6
 	pkgrel = 1
 	url = https://github.com/noobmaisfier/swayfs
 	arch = x86_64
@@ -42,7 +42,7 @@ pkgbase = swayfs
 	conflicts = swayfx-git
 	conflicts = swayfs-git
 	backup = etc/sway/config
-	source = swayfs-0.6.swayfs.5.tar.gz::https://github.com/noobmaisfier/swayfs/archive/refs/tags/v0.6.swayfs.5.tar.gz
-	sha256sums = 8dc1261c5ad3a641cf689943ab71d976ac313a34da1aa541caec2fd816d893ed
+	source = swayfs-0.6.swayfs.6.tar.gz::https://github.com/noobmaisfier/swayfs/archive/refs/tags/v0.6.swayfs.6.tar.gz
+	sha256sums = 2536d9ad398ffc0d9295c2b9f135e7d9c6341eb467be985a2b13cd4a21408252
 
 pkgname = swayfs
