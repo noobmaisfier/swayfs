@@ -337,6 +337,15 @@ int main(int argc, char **argv) {
 	sway_log(SWAY_INFO, "Starting swayfs version " SWAY_VERSION
 			" (based on sway version " SWAY_ORIGINAL_VERSION);
 
+	// Declared before all "goto shutdown" paths below: jumping over this
+	// initialization would leave nag_gpu.client indeterminate at shutdown.
+	struct swaynag_instance nag_gpu = (struct swaynag_instance){
+		.args = "--type error "
+			"--message 'Proprietary GPU drivers are not supported by sway. Do not report issues.' "
+			"--detailed-message",
+		.detailed = true,
+	};
+
 	if (!server_init(&server)) {
 		return 1;
 	}
@@ -353,7 +362,10 @@ int main(int argc, char **argv) {
 		return valid ? 0 : 1;
 	}
 
-	ipc_init(&server);
+	if (!ipc_init(&server)) {
+		sway_terminate(EXIT_FAILURE);
+		goto shutdown;
+	}
 
 	setenv("WAYLAND_DISPLAY", server.socket, true);
 	if (!load_main_config(config_path, false, false)) {
@@ -378,13 +390,6 @@ int main(int argc, char **argv) {
 	if (config->swaynag_config_errors.client != NULL) {
 		swaynag_show(&config->swaynag_config_errors);
 	}
-
-	struct swaynag_instance nag_gpu = (struct swaynag_instance){
-		.args = "--type error "
-			"--message 'Proprietary GPU drivers are not supported by sway. Do not report issues.' "
-			"--detailed-message",
-		.detailed = true,
-	};
 
 	if (unsupported_gpu_detected && !allow_unsupported_gpu) {
 		swaynag_log(config->swaynag_command, &nag_gpu,

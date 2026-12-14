@@ -82,19 +82,25 @@ static void handle_display_destroy(struct wl_listener *listener, void *data) {
 	wl_list_remove(&ipc_display_destroy.link);
 }
 
-void ipc_init(struct sway_server *server) {
+bool ipc_init(struct sway_server *server) {
 	ipc_socket = socket(AF_UNIX, SOCK_STREAM, 0);
 	if (ipc_socket == -1) {
-		sway_abort("Unable to create IPC socket");
+		sway_log_errno(SWAY_ERROR, "Unable to create IPC socket");
+		return false;
 	}
 	if (fcntl(ipc_socket, F_SETFD, FD_CLOEXEC) == -1) {
-		sway_abort("Unable to set CLOEXEC on IPC socket");
+		sway_log_errno(SWAY_ERROR, "Unable to set CLOEXEC on IPC socket");
+		goto fail;
 	}
 	if (fcntl(ipc_socket, F_SETFL, O_NONBLOCK) == -1) {
-		sway_abort("Unable to set NONBLOCK on IPC socket");
+		sway_log_errno(SWAY_ERROR, "Unable to set NONBLOCK on IPC socket");
+		goto fail;
 	}
 
 	ipc_sockaddr = ipc_user_sockaddr();
+	if (!ipc_sockaddr) {
+		goto fail;
+	}
 
 	// We want to use socket name set by user, not existing socket from another sway instance.
 	if (getenv("SWAYSOCK") != NULL && access(getenv("SWAYSOCK"), F_OK) == -1) {
@@ -104,11 +110,13 @@ void ipc_init(struct sway_server *server) {
 
 	unlink(ipc_sockaddr->sun_path);
 	if (bind(ipc_socket, (struct sockaddr *)ipc_sockaddr, sizeof(*ipc_sockaddr)) == -1) {
-		sway_abort("Unable to bind IPC socket");
+		sway_log_errno(SWAY_ERROR, "Unable to bind IPC socket");
+		goto fail;
 	}
 
 	if (listen(ipc_socket, 3) == -1) {
-		sway_abort("Unable to listen on IPC socket");
+		sway_log_errno(SWAY_ERROR, "Unable to listen on IPC socket");
+		goto fail;
 	}
 
 	// Set i3 IPC socket path so that i3-msg works out of the box
@@ -122,12 +130,21 @@ void ipc_init(struct sway_server *server) {
 
 	ipc_event_source = wl_event_loop_add_fd(server->wl_event_loop, ipc_socket,
 			WL_EVENT_READABLE, ipc_handle_connection, server);
+	return true;
+
+fail:
+	close(ipc_socket);
+	ipc_socket = -1;
+	free(ipc_sockaddr);
+	ipc_sockaddr = NULL;
+	return false;
 }
 
 struct sockaddr_un *ipc_user_sockaddr(void) {
 	struct sockaddr_un *ipc_sockaddr = malloc(sizeof(struct sockaddr_un));
 	if (ipc_sockaddr == NULL) {
-		sway_abort("Can't allocate ipc_sockaddr");
+		sway_log(SWAY_ERROR, "Can't allocate ipc_sockaddr");
+		return NULL;
 	}
 
 	ipc_sockaddr->sun_family = AF_UNIX;
@@ -140,7 +157,9 @@ struct sockaddr_un *ipc_user_sockaddr(void) {
 	}
 	if (path_size <= snprintf(ipc_sockaddr->sun_path, path_size,
 			"%s/sway-ipc.%u.%i.sock", dir, getuid(), getpid())) {
-		sway_abort("Socket path won't fit into ipc_sockaddr->sun_path");
+		sway_log(SWAY_ERROR, "Socket path won't fit into ipc_sockaddr->sun_path");
+		free(ipc_sockaddr);
+		return NULL;
 	}
 
 	return ipc_sockaddr;
@@ -266,6 +285,9 @@ int ipc_client_handle_readable(int client_fd, uint32_t mask, void *data) {
 }
 
 static bool ipc_has_event_listeners(enum ipc_command_type event) {
+	if (!ipc_client_list) {
+		return false;
+	}
 	for (int i = 0; i < ipc_client_list->length; i++) {
 		struct ipc_client *client = ipc_client_list->items[i];
 		if ((client->subscribed_events & event_mask(event)) != 0) {
@@ -276,6 +298,9 @@ static bool ipc_has_event_listeners(enum ipc_command_type event) {
 }
 
 static void ipc_send_event(const char *json_string, enum ipc_command_type event) {
+	if (!ipc_client_list) {
+		return;
+	}
 	struct ipc_client *client;
 	for (int i = 0; i < ipc_client_list->length; i++) {
 		client = ipc_client_list->items[i];

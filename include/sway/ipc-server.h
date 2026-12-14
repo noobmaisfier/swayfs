@@ -8,7 +8,7 @@
 
 struct sway_server;
 
-void ipc_init(struct sway_server *server);
+bool ipc_init(struct sway_server *server);
 
 struct sockaddr_un *ipc_user_sockaddr(void);
 
